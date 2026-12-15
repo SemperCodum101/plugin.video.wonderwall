@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+    <defaultcontrol>101</defaultcontrol>
+    <controls>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture colordiffuse="FF101218">special://xbmc/media/white.png</texture>
+        </control>
+
+        <control type="group" id="100">
+            <left>40</left>
+            <top>15</top>
+            <control type="button" id="101">
+                <left>0</left><top>0</top><width>200</width><height>45</height>
+                <label>Typ: Alle</label><font>font13_title</font><align>center</align>
+            </control>
+            <control type="button" id="102">
+                <left>215</left><top>0</top><width>240</width><height>45</height>
+                <label>Genre: Alle</label><font>font13_title</font><align>center</align>
+            </control>
+            <control type="button" id="103">
+                <left>470</left><top>0</top><width>270</width><height>45</height>
+                <label>Künstler/Regie: Alle</label><font>font13_title</font><align>center</align>
+            </control>
+            <control type="button" id="104">
+                <left>755</left><top>0</top><width>230</width><height>45</height>
+                <label>Format: Alle</label><font>font13_title</font><align>center</align>
+            </control>
+            <control type="button" id="105">
+                <left>1580</left><top>0</top><width>260</width><height>45</height>
+                <label>Verzeichnisse scannen</label><font>font13_title</font><align>center</align>
+            </control>
+        </control>
+
+        <control type="label" id="10">
+            <left>50</left>
+            <top>68</top>
+            <width>1820</width>
+            <height>36</height>
+            <font>font14</font>
+            <textcolor>FF00D4FF</textcolor>
+            <label></label>
+        </control>
+
+        <control type="label" id="200">
+            <left>50</left>
+            <top>104</top>
+            <width>1820</width>
+            <height>32</height>
+            <font>font13</font>
+            <textcolor>FFAAAAAA</textcolor>
+            <label>Pfeiltasten: Navigieren  |  OK: Menü  |  C / Rechtsklick: Filter</label>
+        </control>
+    </controls>
+</window>
