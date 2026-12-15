@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings>
+    <category label="Verzeichnisse">
+        <setting id="movie_path" type="folder" label="Film-Verzeichnis" default=""/>
+        <setting id="music_path" type="folder" label="Musik-Verzeichnis" default=""/>
+    </category>
+</settings>
