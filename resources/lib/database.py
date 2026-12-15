@@ -58,7 +58,13 @@ class MediaDatabase:
         if artist:
             query += " AND artist_director LIKE ?"
             params.append(f"%{artist}%")
-            
+        query += (
+            " ORDER BY CASE"
+            " WHEN cover_path IS NULL OR TRIM(cover_path) = ''"
+            " OR LOWER(cover_path) = 'defaultvideo.png' THEN 1 ELSE 0 END,"
+            " title COLLATE NOCASE"
+        )
+
         cursor = self.conn.cursor()
         cursor.execute(query, params)
         return [dict(row) for row in cursor.fetchall()]

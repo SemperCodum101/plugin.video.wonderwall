@@ -175,7 +175,7 @@ def find_cover_for_media(media_path):
     stem = os.path.splitext(filename)[0].lower()
     # Häufige Suffixe wie "-trailer" oder "(2013)" nicht unnötig blockieren
     _, files = _list_dir_entries(parent)
-    img_files = [f for f in files if f.lower().endswith(IMAGE_EXTS)]
+    img_files = [f for f in files if os.path.splitext(f)[1].lower() in IMAGE_EXTS]
 
     # 1. Exakter/naher Bezug zum Dateinamen + "poster" (z. B. "2 Guns-poster.jpg")
     for f in img_files:
@@ -199,7 +199,7 @@ def find_cover_for_media(media_path):
         grandparent = os.path.dirname(parent)
         if grandparent and grandparent != parent:
             _, gp_files = _list_dir_entries(grandparent)
-            gp_imgs = [f for f in gp_files if f.lower().endswith(IMAGE_EXTS)]
+            gp_imgs = [f for f in gp_files if os.path.splitext(f)[1].lower() in IMAGE_EXTS]
             for f in gp_imgs:
                 if os.path.splitext(f.lower())[0] == 'folder' or 'poster' in f.lower():
                     return _join_path(grandparent, f)

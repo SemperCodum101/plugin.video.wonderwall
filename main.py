@@ -29,6 +29,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         super().__init__(*args, **kwargs)
         self.db = MediaDatabase()
         self.items = []
+        self.current_page = 0
         self.controls_map = {}
         self.id_to_item = {}
         self.current_filter = {}
@@ -109,7 +110,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def build_wall(self, animate=True):
         xbmc.log('build_wall called', xbmc.LOGINFO)
-        visible_items = self.items[:MAX_ITEMS]
+        visible_items, page_count = self._get_visible_items()
         visible_ids = {item['id'] for item in visible_items}
         self.id_to_item = {}
 
@@ -166,6 +167,10 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         self._destroy_border_bars()
         self._create_border_bars()
         self._wire_navigation(visible_items)
+        self.getControl(200).setLabel(
+            f"Seite {self.current_page + 1}/{page_count} | PgUp/PgDn: weitere Cover | "
+            "Cursor: Wall | OK: Ähnliche sortieren | Play: Abspielen | C: Menü"
+        )
 
         xbmc.log(
             f"[WonderWall] items={len(self.items)}, visible={len(visible_items)}",
@@ -180,6 +185,19 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             self._move_focus_frame(first_entry['x'], first_entry['y'])
         else:
             self._hide_focus_frame()
+
+    def _get_visible_items(self):
+        page_count = max(1, (len(self.items) + MAX_ITEMS - 1) // MAX_ITEMS)
+        self.current_page = min(max(self.current_page, 0), page_count - 1)
+        first_item = self.current_page * MAX_ITEMS
+        return self.items[first_item:first_item + MAX_ITEMS], page_count
+
+    def _change_page(self, offset):
+        page_count = max(1, (len(self.items) + MAX_ITEMS - 1) // MAX_ITEMS)
+        new_page = min(max(self.current_page + offset, 0), page_count - 1)
+        if new_page != self.current_page:
+            self.current_page = new_page
+            self.build_wall(animate=False)
 
     def _wire_navigation(self, visible_items):
         count = len(visible_items)
@@ -235,6 +253,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         if controlId == 105:
             self._prompt_and_scan()
             self.items = self.db.get_filtered_items(**self.current_filter)
+            self.current_page = 0
             self.build_wall(animate=True)
             return
 
@@ -262,12 +281,14 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             xbmc.Player().play(selected_item['filepath'])
         elif choice == 1:
             self.items = sort_by_similarity(selected_item, self.items)
+            self.current_page = 0
             self.build_wall(animate=True)
         elif choice == 2:
             self._open_filter_menu()
         elif choice == 3:
             self._prompt_and_scan()
             self.items = self.db.get_filtered_items(**self.current_filter)
+            self.current_page = 0
             self.build_wall(animate=True)
 
     def _open_filter_menu(self):
@@ -292,8 +313,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             if val:
                 self.current_filter['artist'] = val
 
-        clicked_idx = next((i for i, it in enumerate(self.items[:MAX_ITEMS]) if it['id'] == selected_item['id']), 0)
-        self.items = self._arrange_around_anchor(selected_item, self.items, clicked_idx)
+        self.items = self.db.get_filtered_items(**self.current_filter)
+        self.current_page = 0
         self.build_wall(animate=True)
 
 
@@ -310,11 +331,18 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
     def _sort_around_item(self, target_item):
         if not target_item:
             return
+        page_start = self.current_page * MAX_ITEMS
+        page_items = self.items[page_start:page_start + MAX_ITEMS]
         clicked_idx = next(
-            (i for i, it in enumerate(self.items[:MAX_ITEMS]) if it['id'] == target_item['id']),
+            (i for i, it in enumerate(page_items) if it['id'] == target_item['id']),
             0
         )
-        self.items = self._arrange_around_anchor(target_item, self.items, clicked_idx)
+        arranged_page = self._arrange_around_anchor(target_item, page_items, clicked_idx)
+        self.items = (
+            self.items[:page_start]
+            + arranged_page
+            + self.items[page_start + len(page_items):]
+        )
         self.build_wall(animate=True)
 
     def _open_sort_menu(self, anchor_item=None):
@@ -330,12 +358,15 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             self._sort_around_item(anchor_item)
         elif choice == 1:
             self.items = sorted(self.items, key=lambda x: (x.get('title') or '').lower())
+            self.current_page = 0
             self.build_wall(animate=True)
         elif choice == 2:
             self.items = sorted(self.items, key=lambda x: x.get('year') or 0, reverse=True)
+            self.current_page = 0
             self.build_wall(animate=True)
         elif choice == 3:
             self.items = self.db.get_filtered_items(**self.current_filter)
+            self.current_page = 0
             self.build_wall(animate=True)
 
     def _open_context_menu(self):
@@ -358,6 +389,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         elif choice == 3:
             self._prompt_and_scan()
             self.items = self.db.get_filtered_items(**self.current_filter)
+            self.current_page = 0
             self.build_wall(animate=True)
         elif choice == 4 and item:
             self._play_item(item)
@@ -368,7 +400,11 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         if hasattr(xbmcgui, 'ACTION_PLAYER_PLAYPAUSE'):
             play_actions.add(xbmcgui.ACTION_PLAYER_PLAYPAUSE)
 
-        if action_id in (xbmcgui.ACTION_CONTEXT_MENU, xbmcgui.ACTION_MOUSE_RIGHT_CLICK):
+        if action_id == xbmcgui.ACTION_PAGE_UP:
+            self._change_page(-1)
+        elif action_id == xbmcgui.ACTION_PAGE_DOWN:
+            self._change_page(1)
+        elif action_id in (xbmcgui.ACTION_CONTEXT_MENU, xbmcgui.ACTION_MOUSE_RIGHT_CLICK):
             self._open_context_menu()
         elif action_id in play_actions:
             self._play_item(self._get_focused_item())
