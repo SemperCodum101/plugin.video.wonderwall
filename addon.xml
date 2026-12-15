@@ -9,7 +9,7 @@
         <description lang="de_DE">Scannt Medienverzeichnisse in eine lokale Datenbank, filtert nach Metadaten und ordnet Cover per Animation nach Ähnlichkeit neu an.</description>
         <platform>all</platform>
         <assets>
-        <icon>icon.png</icon>
+        <icon>icon.jpg</icon>
         <fanart>fanart.jpg</fanart>
         </assets>
     </extension>

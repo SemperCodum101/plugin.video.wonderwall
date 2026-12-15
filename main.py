@@ -8,7 +8,6 @@ from resources.lib.similarity import sort_by_similarity
 ADDON = xbmcaddon.Addon()
 ADDON_PATH = ADDON.getAddonInfo('path')
 
-# Grid-Konfiguration für 1920x1080 (unterhalb von Topbar + Label 10 + Label 200)
 COLS = 8
 ROWS = 4
 MAX_ITEMS = COLS * ROWS
@@ -18,20 +17,21 @@ COVER_W = 205
 COVER_H = 195
 GAP_X = 22
 GAP_Y = 16
-HIGHLIGHT_PAD = 5
 BORDER_THICKNESS = 5
 BORDER_COLOR = 'FF00D4FF'
 
-class WonderWallWindow(xbmcgui.WindowXML):
+xbmc.log('Initializing WonderWallWindow', xbmc.LOGINFO)
+
+class WonderWallWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
+        xbmc.log('__init__ called', xbmc.LOGINFO)
         super().__init__(*args, **kwargs)
         self.db = MediaDatabase()
         self.items = []
-        self.controls_map = {}  # item_id -> {'control': ControlButton, 'x': int, 'y': int, 'item': dict}
-        self.id_to_item = {}    # control_id -> item dict
+        self.controls_map = {}
+        self.id_to_item = {}
         self.current_filter = {}
         self.border_bars = {}
-        self.focus_frame = None
 
     def _create_border_bars(self):
         if self.border_bars:
@@ -56,61 +56,33 @@ class WonderWallWindow(xbmcgui.WindowXML):
         if not self.border_bars:
             return
         t = BORDER_THICKNESS
-        top = self.border_bars['top']
-        bottom = self.border_bars['bottom']
-        left = self.border_bars['left']
-        right = self.border_bars['right']
+        self.border_bars['top'].setPosition(x - t, y - t)
+        self.border_bars['top'].setWidth(w + 2 * t)
+        self.border_bars['top'].setHeight(t)
 
-        top.setPosition(x - t, y - t)
-        top.setWidth(w + 2 * t)
-        top.setHeight(t)
+        self.border_bars['bottom'].setPosition(x - t, y + h)
+        self.border_bars['bottom'].setWidth(w + 2 * t)
+        self.border_bars['bottom'].setHeight(t)
 
-        bottom.setPosition(x - t, y + h)
-        bottom.setWidth(w + 2 * t)
-        bottom.setHeight(t)
+        self.border_bars['left'].setPosition(x - t, y)
+        self.border_bars['left'].setWidth(t)
+        self.border_bars['left'].setHeight(h)
 
-        left.setPosition(x - t, y)
-        left.setWidth(t)
-        left.setHeight(h)
-
-        right.setPosition(x + w, y)
-        right.setWidth(t)
-        right.setHeight(h)
+        self.border_bars['right'].setPosition(x + w, y)
+        self.border_bars['right'].setWidth(t)
+        self.border_bars['right'].setHeight(h)
 
         for bar in self.border_bars.values():
             bar.setVisible(True)
 
     def onInit(self):
-        self._init_focus_frame()
-
-        # Beim ersten Start prüfen, ob DB leer ist -> Verzeichnisse scannen
+        xbmc.log('onInit called', xbmc.LOGINFO)
         self.items = self.db.get_filtered_items()
+        xbmc.log('get_filtered_items called: {0}'.format(len(self.items)), xbmc.LOGINFO)
         if not self.items:
             self._prompt_and_scan()
             self.items = self.db.get_filtered_items()
-
         self.build_wall(animate=False)
-
-    def _init_focus_frame(self):
-        if self.focus_frame is None:
-            self.focus_frame = xbmcgui.ControlImage(
-                START_X - HIGHLIGHT_PAD,
-                START_Y - HIGHLIGHT_PAD,
-                COVER_W + 2 * HIGHLIGHT_PAD,
-                COVER_H + 2 * HIGHLIGHT_PAD,
-                'special://xbmc/media/white.png',
-                colorDiffuse='FF00D4FF'
-            )
-            self.focus_frame.setVisible(False)
-            self.addControl(self.focus_frame)
-
-    def _move_focus_frame(self, x, y, w=COVER_W, h=COVER_H):
-        if self.focus_frame is None:
-            return
-        self.focus_frame.setPosition(x - HIGHLIGHT_PAD, y - HIGHLIGHT_PAD)
-        self.focus_frame.setWidth(w + 2 * HIGHLIGHT_PAD)
-        self.focus_frame.setHeight(h + 2 * HIGHLIGHT_PAD)
-        self.focus_frame.setVisible(True)
 
     def _prompt_and_scan(self):
         dialog = xbmcgui.Dialog()
@@ -129,17 +101,16 @@ class WonderWallWindow(xbmcgui.WindowXML):
         return x, y
 
     def build_wall(self, animate=True):
+        xbmc.log('build_wall called', xbmc.LOGINFO)
         visible_items = self.items[:MAX_ITEMS]
         visible_ids = {item['id'] for item in visible_items}
         self.id_to_item = {}
 
-        # Nicht mehr sichtbare Controls entfernen
         for item_id in list(self.controls_map.keys()):
             if item_id not in visible_ids:
                 self.removeControl(self.controls_map[item_id]['control'])
                 del self.controls_map[item_id]
 
-        # Controls positionieren oder neu anlegen
         for idx, item in enumerate(visible_items):
             target_x, target_y = self._get_grid_coords(idx)
             item_id = item['id']
@@ -185,14 +156,16 @@ class WonderWallWindow(xbmcgui.WindowXML):
 
             self.id_to_item[self.controls_map[item_id]['control'].getId()] = item
 
-        # Highlight-Rahmen über die Cover legen (Reihenfolge in Kodi = Z-Order)
-        if self.focus_frame is not None:
-            self.removeControl(self.focus_frame)
-            self.focus_frame = None
-            self._init_focus_frame()
+        # Rahmen nach den Covern erzeugen, damit er obenauf liegt
+        self._destroy_border_bars()
+        self._create_border_bars()
 
-        # Navigation zwischen den Covern verknüpfen
         self._wire_navigation(visible_items)
+
+        xbmc.log(
+            f"[WonderWall] items={len(self.items)}, visible={len(visible_items)}",
+            xbmc.LOGINFO
+        )
 
         if visible_items:
             first_entry = self.controls_map[visible_items[0]['id']]
@@ -200,22 +173,15 @@ class WonderWallWindow(xbmcgui.WindowXML):
             self.setFocus(first_ctrl)
             self._update_header(visible_items[0])
             self._move_focus_frame(first_entry['x'], first_entry['y'])
-        elif self.focus_frame is not None:
-            self.focus_frame.setVisible(False)
-        
-        xbmc.log(
-            f"[WonderWall] items={len(self.items)}, visible={len(visible_items)}, cols={COLS}, rows={ROWS}",
-            xbmc.LOGINFO
-        )
-        self._destroy_border_bars()
-        self._create_border_bars()
+        else:
+            for bar in self.border_bars.values():
+                bar.setVisible(False)
 
     def _wire_navigation(self, visible_items):
         count = len(visible_items)
         if count == 0:
             return
 
-        # Optionaler Anschluss nach oben an die Filter-Buttons in wonderwall.xml
         top_bar_target = None
         for top_id in (101, 102, 103, 104, 105):
             try:
@@ -237,7 +203,6 @@ class WonderWallWindow(xbmcgui.WindowXML):
             elif top_bar_target is not None:
                 up_ctrl = top_bar_target
             else:
-                # Letzte Zeile derselben Spalte (falls vorhanden)
                 last_row_idx = ((count - 1) // COLS) * COLS + (idx % COLS)
                 if last_row_idx >= count:
                     last_row_idx -= COLS
@@ -247,7 +212,6 @@ class WonderWallWindow(xbmcgui.WindowXML):
             if down_idx < count:
                 down_ctrl = self.controls_map[visible_items[down_idx]['id']]['control']
             else:
-                # Zurück in die oberste Zeile derselben Spalte
                 top_idx = idx % COLS
                 down_ctrl = self.controls_map[visible_items[top_idx]['id']]['control']
 
@@ -290,14 +254,11 @@ class WonderWallWindow(xbmcgui.WindowXML):
         if choice == 0:
             self.close()
             xbmc.Player().play(selected_item['filepath'])
-
         elif choice == 1:
             self.items = sort_by_similarity(selected_item, self.items)
             self.build_wall(animate=True)
-
         elif choice == 2:
             self._open_filter_menu()
-
         elif choice == 3:
             self._prompt_and_scan()
             self.items = self.db.get_filtered_items(**self.current_filter)
@@ -347,8 +308,9 @@ class WonderWallWindow(xbmcgui.WindowXML):
 
 
 if __name__ == '__main__':
-    ui = WonderWallWindow('wonderwall.xml', ADDON_PATH, 'default', '1080i')
+    ui = WonderWallWindow('wonderwall.xml', ADDON_PATH, 'default', '1080p')
     try:
+        xbmc.log('doModal ...', xbmc.LOGINFO)
         ui.doModal()
     finally:
         ui.close()

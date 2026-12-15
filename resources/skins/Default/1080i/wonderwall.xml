@@ -16,22 +16,37 @@
             <control type="button" id="101">
                 <left>0</left><top>0</top><width>200</width><height>45</height>
                 <label>Typ: Alle</label><font>font13_title</font><align>center</align>
+                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
             </control>
             <control type="button" id="102">
                 <left>215</left><top>0</top><width>240</width><height>45</height>
                 <label>Genre: Alle</label><font>font13_title</font><align>center</align>
+                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
             </control>
             <control type="button" id="103">
                 <left>470</left><top>0</top><width>270</width><height>45</height>
                 <label>Künstler/Regie: Alle</label><font>font13_title</font><align>center</align>
+                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
             </control>
             <control type="button" id="104">
                 <left>755</left><top>0</top><width>230</width><height>45</height>
                 <label>Format: Alle</label><font>font13_title</font><align>center</align>
+                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
             </control>
             <control type="button" id="105">
                 <left>1580</left><top>0</top><width>260</width><height>45</height>
                 <label>Verzeichnisse scannen</label><font>font13_title</font><align>center</align>
+                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
             </control>
         </control>
 
