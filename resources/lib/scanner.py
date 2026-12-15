@@ -1,4 +1,6 @@
 import os
+import re
+import xml.etree.ElementTree as ET
 import xbmc
 import xbmcgui
 import xbmcaddon
@@ -6,6 +8,7 @@ import xbmcvfs
 
 ADDON = xbmcaddon.Addon()
 MEDIA_EXTS = {'.mkv', '.mp4', '.avi', '.mov', '.m4v', '.ts'}
+IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.tbn'}
 
 def get_saved_sources():
     raw = ADDON.getSetting('sources') or ''
@@ -77,24 +80,17 @@ def scan_directories(directories, db):
 
 def _walk_xbmc_dir(path, db):
     dirs, files = xbmcvfs.listdir(path)
-    
-    # Cover im aktuellen Ordner suchen
-    cover = ""
-    for f in files:
-        if f.lower() in {'poster.jpg', 'folder.jpg', 'cover.jpg', 'front.jpg'}:
-            cover = os.path.join(path, f)
-            break
 
     for f in files:
         ext = os.path.splitext(f)[1].lower()
-        full_path = os.path.join(path, f)
-        
-        if ext in VIDEO_EXTS:
+        if ext in MEDIA_EXTS:
+            full_path = _join_path(path, f)
+            cover = find_cover_for_media(full_path)
             meta = _parse_movie_metadata(path, f, full_path, ext, cover)
             db.insert_item(meta)
 
     for d in dirs:
-        _walk_xbmc_dir(os.path.join(path, d), db)
+        _walk_xbmc_dir(_join_path(path, d), db)
 
 def _parse_movie_metadata(folder, filename, full_path, ext, folder_cover):
     title = os.path.splitext(filename)[0]

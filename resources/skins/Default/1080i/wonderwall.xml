@@ -68,10 +68,6 @@
                 <left>30</left><top>230</top><width>400</width><height>52</height>
                 <label>Künstler/Regie: Alle</label><font>font13_title</font><align>left</align>
             </control>
-            <control type="button" id="104">
-                <left>30</left><top>295</top><width>400</width><height>52</height>
-                <label>Format: Alle</label><font>font13_title</font><align>left</align>
-            </control>
             <control type="button" id="106">
                 <left>30</left><top>375</top><width>400</width><height>52</height>
                 <label>Sortierung ändern...</label><font>font13_title</font><align>left</align>

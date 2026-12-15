@@ -27,7 +27,6 @@ class WonderWallWindow(xbmcgui.WindowXML):
         self.filter_type = None
         self.filter_genre = None
         self.filter_artist = None
-        self.filter_format = None
 
         # Verwaltet aktive Controls: {media_id: {'control': ControlButton, 'x': int, 'y': int, 'data': dict}}
         self.cover_widgets = {}
@@ -47,8 +46,7 @@ class WonderWallWindow(xbmcgui.WindowXML):
         self.items = self.db.get_filtered_media(
             media_type=self.filter_type,
             genre=self.filter_genre,
-            artist=self.filter_artist,
-            fmt=self.filter_format
+            artist=self.filter_artist
         )
         self.render_grid(self.items, animate=animate)
 
@@ -141,7 +139,7 @@ class WonderWallWindow(xbmcgui.WindowXML):
                 break
 
     def _update_info_label(self, item):
-        info = f"[B]{item['title']}[/B] ({item['year'] or 'N/A'})  |  {item['artist_director']}  |  Genre: {item['genre']}  |  Format: {item['format_codec']}"
+        info = f"[B]{item['title']}[/B] ({item['year'] or 'N/A'})  |  {item['artist_director']}  |  Genre: {item['genre']}"
         self.getControl(200).setLabel(info)
 
     def onClick(self, controlId):
@@ -154,9 +152,6 @@ class WonderWallWindow(xbmcgui.WindowXML):
             return
         elif controlId == 103:
             self._select_db_filter('artist_director', 103, "Künstler/Regie")
-            return
-        elif controlId == 104:
-            self._select_db_filter('format_codec', 104, "Format")
             return
         elif controlId == 105:
             self._run_scan()

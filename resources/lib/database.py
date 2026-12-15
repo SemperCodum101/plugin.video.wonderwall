@@ -27,7 +27,6 @@ class MediaDatabase:
                 artist_director TEXT,
                 genre TEXT,
                 year INTEGER,
-                format TEXT, -- z.B. 'MKV/HEVC', 'FLAC', 'MP3'
                 actors TEXT, -- Kommagetrennt
                 cover_path TEXT
             )
@@ -38,16 +37,16 @@ class MediaDatabase:
         cursor = self.conn.cursor()
         cursor.execute('''
             INSERT OR REPLACE INTO media 
-            (filepath, title, media_type, artist_director, genre, year, format, actors, cover_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (filepath, title, media_type, artist_director, genre, year, actors, cover_path)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             item['filepath'], item['title'], item['media_type'],
             item['artist_director'], item['genre'], item['year'],
-            item['format'], item['actors'], item['cover_path']
+            item['actors'], item['cover_path']
         ))
         self.conn.commit()
 
-    def get_filtered_items(self, media_type=None, genre=None, artist=None, fmt=None):
+    def get_filtered_items(self, media_type=None, genre=None, artist=None):
         query = "SELECT * FROM media WHERE 1=1"
         params = []
         if media_type:
@@ -59,9 +58,6 @@ class MediaDatabase:
         if artist:
             query += " AND artist_director LIKE ?"
             params.append(f"%{artist}%")
-        if fmt:
-            query += " AND format LIKE ?"
-            params.append(f"%{fmt}%")
             
         cursor = self.conn.cursor()
         cursor.execute(query, params)

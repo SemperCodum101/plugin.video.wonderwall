@@ -111,8 +111,7 @@ def sort_by_similarity(reference_item, items):
     ref_artist = (reference_item.get('artist_director') or '').strip().lower()
     ref_title = reference_item.get('title') or ''
     ref_year = reference_item.get('year') or 0
-    ref_format = (reference_item.get('format') or '').strip().lower()
-
+    
     scored_items = []
     for item in items:
         if item['id'] == reference_item['id']:
@@ -155,11 +154,6 @@ def sort_by_similarity(reference_item, items):
                 score += 10
             elif year_diff <= 10:
                 score += 4
-
-        # 6. Format
-        item_format = (item.get('format') or '').strip().lower()
-        if ref_format and item_format == ref_format:
-            score += 5
 
         scored_items.append((score, item))
 

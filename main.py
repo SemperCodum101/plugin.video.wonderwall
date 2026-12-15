@@ -217,7 +217,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             header = self.getControl(10)
         except RuntimeError:
             return
-        info = f"{item['title']} ({item['year']})  |  {item['artist_director']}  |  {item['genre']}  [{item['format']}]"
+        info = f"{item['title']} ({item['year']})  |  {item['artist_director']}  |  {item['genre']}"
         header.setLabel(info)
 
     def onFocus(self, controlId):
@@ -252,7 +252,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             [
                 '▶ Jetzt abspielen',
                 '✨ Ähnliche Medien finden (Kaleidoskop-Sortierung)',
-                '🔍 Nach Kriterien filtern (Genre, Künstler, Format)',
+                '🔍 Nach Kriterien filtern (Genre, Künstler)',
                 '📂 Neues Verzeichnis scannen'
             ]
         )
@@ -278,7 +278,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                 'Alle anzeigen',
                 'Nach Genre filtern',
                 'Nach Künstler/Regisseur filtern',
-                'Nach Format filtern (MKV, FLAC, MP3...)'
             ]
         )
 
@@ -292,10 +291,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             val = dialog.input('Künstler oder Regisseur eingeben:')
             if val:
                 self.current_filter['artist'] = val
-        elif filter_type == 3:
-            val = dialog.input('Format eingeben (z.B. MKV, MP4, FLAC):')
-            if val:
-                self.current_filter['fmt'] = val
 
         clicked_idx = next((i for i, it in enumerate(self.items[:MAX_ITEMS]) if it['id'] == selected_item['id']), 0)
         self.items = self._arrange_around_anchor(selected_item, self.items, clicked_idx)
