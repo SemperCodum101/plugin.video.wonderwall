@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <window>
-    <defaultcontrol>101</defaultcontrol>
     <controls>
         <control type="image">
             <left>0</left>
@@ -10,51 +9,12 @@
             <texture colordiffuse="FF101218">special://xbmc/media/white.png</texture>
         </control>
 
-        <control type="group" id="100">
-            <left>40</left>
-            <top>15</top>
-            <control type="button" id="101">
-                <left>0</left><top>0</top><width>200</width><height>45</height>
-                <label>Typ: Alle</label><font>font13_title</font><align>center</align>
-                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
-            </control>
-            <control type="button" id="102">
-                <left>215</left><top>0</top><width>240</width><height>45</height>
-                <label>Genre: Alle</label><font>font13_title</font><align>center</align>
-                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
-            </control>
-            <control type="button" id="103">
-                <left>470</left><top>0</top><width>270</width><height>45</height>
-                <label>Künstler/Regie: Alle</label><font>font13_title</font><align>center</align>
-                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
-            </control>
-            <control type="button" id="104">
-                <left>755</left><top>0</top><width>230</width><height>45</height>
-                <label>Format: Alle</label><font>font13_title</font><align>center</align>
-                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
-            </control>
-            <control type="button" id="105">
-                <left>1580</left><top>0</top><width>260</width><height>45</height>
-                <label>Verzeichnisse scannen</label><font>font13_title</font><align>center</align>
-                <texturefocus colordiffuse="FF00D4FF">special://xbmc/media/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF222733">special://xbmc/media/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
-            </control>
-        </control>
-
+        <!-- Schlanke Kopfzeile: nur Titel/Metadaten + Kurzhinweis -->
         <control type="label" id="10">
             <left>50</left>
-            <top>68</top>
+            <top>20</top>
             <width>1820</width>
-            <height>36</height>
+            <height>38</height>
             <font>font14</font>
             <textcolor>FF00D4FF</textcolor>
             <label></label>
@@ -62,12 +22,64 @@
 
         <control type="label" id="200">
             <left>50</left>
-            <top>104</top>
+            <top>62</top>
             <width>1820</width>
-            <height>32</height>
+            <height>30</height>
             <font>font13</font>
             <textcolor>FFAAAAAA</textcolor>
-            <label>Pfeiltasten: Navigieren  |  OK: Menü  |  C / Rechtsklick: Filter</label>
+            <label>Cursor: Wall  |  OK: Ähnliche sortieren  |  Play: Abspielen  |  C / Rechtsklick: Menü &amp; Sortierung</label>
+        </control>
+
+        <!-- Seitliches Menü (standardmäßig ausgeblendet, damit der Fokus auf der Wall bleibt) -->
+        <control type="group" id="300">
+            <visible>false</visible>
+            <left>1460</left>
+            <top>0</top>
+            <width>460</width>
+            <height>1080</height>
+
+            <control type="image">
+                <left>0</left>
+                <top>0</top>
+                <width>460</width>
+                <height>1080</height>
+                <texture colordiffuse="F0181C26">special://xbmc/media/white.png</texture>
+            </control>
+
+            <control type="label" id="301">
+                <left>30</left>
+                <top>35</top>
+                <width>400</width>
+                <height>40</height>
+                <font>font14</font>
+                <textcolor>FF00D4FF</textcolor>
+                <label>Menü &amp; Filter</label>
+            </control>
+
+            <control type="button" id="101">
+                <left>30</left><top>100</top><width>400</width><height>52</height>
+                <label>Typ: Alle</label><font>font13_title</font><align>left</align>
+            </control>
+            <control type="button" id="102">
+                <left>30</left><top>165</top><width>400</width><height>52</height>
+                <label>Genre: Alle</label><font>font13_title</font><align>left</align>
+            </control>
+            <control type="button" id="103">
+                <left>30</left><top>230</top><width>400</width><height>52</height>
+                <label>Künstler/Regie: Alle</label><font>font13_title</font><align>left</align>
+            </control>
+            <control type="button" id="104">
+                <left>30</left><top>295</top><width>400</width><height>52</height>
+                <label>Format: Alle</label><font>font13_title</font><align>left</align>
+            </control>
+            <control type="button" id="106">
+                <left>30</left><top>375</top><width>400</width><height>52</height>
+                <label>Sortierung ändern...</label><font>font13_title</font><align>left</align>
+            </control>
+            <control type="button" id="105">
+                <left>30</left><top>440</top><width>400</width><height>52</height>
+                <label>Verzeichnisse scannen</label><font>font13_title</font><align>left</align>
+            </control>
         </control>
     </controls>
 </window>

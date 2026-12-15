@@ -22,6 +22,7 @@ BORDER_COLOR = 'FF00D4FF'
 
 xbmc.log('Initializing WonderWallWindow', xbmc.LOGINFO)
 
+
 class WonderWallWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         xbmc.log('__init__ called', xbmc.LOGINFO)
@@ -52,6 +53,10 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             self.removeControl(bar)
         self.border_bars = {}
 
+    def _hide_focus_frame(self):
+        for bar in self.border_bars.values():
+            bar.setVisible(False)
+
     def _move_focus_frame(self, x, y, w=COVER_W, h=COVER_H):
         if not self.border_bars:
             return
@@ -77,6 +82,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onInit(self):
         xbmc.log('onInit called', xbmc.LOGINFO)
+        # HACK
+        self._prompt_and_scan()
         self.items = self.db.get_filtered_items()
         xbmc.log('get_filtered_items called: {0}'.format(len(self.items)), xbmc.LOGINFO)
         if not self.items:
@@ -156,10 +163,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
             self.id_to_item[self.controls_map[item_id]['control'].getId()] = item
 
-        # Rahmen nach den Covern erzeugen, damit er obenauf liegt
         self._destroy_border_bars()
         self._create_border_bars()
-
         self._wire_navigation(visible_items)
 
         xbmc.log(
@@ -174,25 +179,15 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             self._update_header(visible_items[0])
             self._move_focus_frame(first_entry['x'], first_entry['y'])
         else:
-            for bar in self.border_bars.values():
-                bar.setVisible(False)
+            self._hide_focus_frame()
 
     def _wire_navigation(self, visible_items):
         count = len(visible_items)
         if count == 0:
             return
 
-        top_bar_target = None
-        for top_id in (101, 102, 103, 104, 105):
-            try:
-                top_bar_target = self.getControl(top_id)
-                break
-            except RuntimeError:
-                continue
-
         for idx, item in enumerate(visible_items):
-            entry = self.controls_map[item['id']]
-            ctrl = entry['control']
+            ctrl = self.controls_map[item['id']]['control']
 
             left_idx = (idx - 1) % count
             right_idx = (idx + 1) % count
@@ -200,8 +195,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             up_idx = idx - COLS
             if up_idx >= 0:
                 up_ctrl = self.controls_map[visible_items[up_idx]['id']]['control']
-            elif top_bar_target is not None:
-                up_ctrl = top_bar_target
             else:
                 last_row_idx = ((count - 1) // COLS) * COLS + (idx % COLS)
                 if last_row_idx >= count:
@@ -229,13 +222,26 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onFocus(self, controlId):
         item = self.id_to_item.get(controlId)
+        xbmc.log(f"onFocus id={controlId} mapped={controlId in self.id_to_item}", xbmc.LOGINFO)
         if item:
             self._update_header(item)
             entry = self.controls_map.get(item['id'])
             if entry:
                 self._move_focus_frame(entry['x'], entry['y'])
+        else:
+            self._hide_focus_frame()
 
     def onClick(self, controlId):
+        if controlId == 105:
+            self._prompt_and_scan()
+            self.items = self.db.get_filtered_items(**self.current_filter)
+            self.build_wall(animate=True)
+            return
+
+        if controlId in (101, 102, 103, 104):
+            self._open_filter_menu()
+            return
+
         selected_item = self.id_to_item.get(controlId)
         if not selected_item:
             return
@@ -270,8 +276,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             'Filterkriterium wählen',
             [
                 'Alle anzeigen',
-                'Nur Filme',
-                'Nur Musik',
                 'Nach Genre filtern',
                 'Nach Künstler/Regisseur filtern',
                 'Nach Format filtern (MKV, FLAC, MP3...)'
@@ -281,30 +285,136 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         if filter_type == 0:
             self.current_filter = {}
         elif filter_type == 1:
-            self.current_filter = {'media_type': 'movie'}
-        elif filter_type == 2:
-            self.current_filter = {'media_type': 'music'}
-        elif filter_type == 3:
             val = dialog.input('Genre eingeben (z.B. Action, Sci-Fi, Rock):')
             if val:
                 self.current_filter['genre'] = val
-        elif filter_type == 4:
+        elif filter_type == 2:
             val = dialog.input('Künstler oder Regisseur eingeben:')
             if val:
                 self.current_filter['artist'] = val
-        elif filter_type == 5:
+        elif filter_type == 3:
             val = dialog.input('Format eingeben (z.B. MKV, MP4, FLAC):')
             if val:
                 self.current_filter['fmt'] = val
 
-        self.items = self.db.get_filtered_items(**self.current_filter)
+        clicked_idx = next((i for i, it in enumerate(self.items[:MAX_ITEMS]) if it['id'] == selected_item['id']), 0)
+        self.items = self._arrange_around_anchor(selected_item, self.items, clicked_idx)
         self.build_wall(animate=True)
 
-    def onAction(self, action):
-        if action.getId() in [xbmcgui.ACTION_CONTEXT_MENU, xbmcgui.ACTION_MOUSE_RIGHT_CLICK]:
+
+    def _get_focused_item(self, controlId=None):
+        if controlId is not None and controlId in self.id_to_item:
+            return self.id_to_item[controlId]
+        return getattr(self, 'focused_item', None)
+
+    def _play_item(self, item):
+        if item and item.get('filepath'):
+            self.close()
+            xbmc.Player().play(item['filepath'])
+
+    def _sort_around_item(self, target_item):
+        if not target_item:
+            return
+        clicked_idx = next(
+            (i for i, it in enumerate(self.items[:MAX_ITEMS]) if it['id'] == target_item['id']),
+            0
+        )
+        self.items = self._arrange_around_anchor(target_item, self.items, clicked_idx)
+        self.build_wall(animate=True)
+
+    def _open_sort_menu(self, anchor_item=None):
+        dialog = xbmcgui.Dialog()
+        options = [
+            'Ähnlichkeit (um aktuelles Element)',
+            'Titel (A–Z)',
+            'Jahr (neueste zuerst)',
+            'Standard-Reihenfolge (Datenbank)'
+        ]
+        choice = dialog.select('Sortierung wählen', options)
+        if choice == 0 and anchor_item:
+            self._sort_around_item(anchor_item)
+        elif choice == 1:
+            self.items = sorted(self.items, key=lambda x: (x.get('title') or '').lower())
+            self.build_wall(animate=True)
+        elif choice == 2:
+            self.items = sorted(self.items, key=lambda x: x.get('year') or 0, reverse=True)
+            self.build_wall(animate=True)
+        elif choice == 3:
+            self.items = self.db.get_filtered_items(**self.current_filter)
+            self.build_wall(animate=True)
+
+    def _open_context_menu(self):
+        item = self._get_focused_item()
+        dialog = xbmcgui.Dialog()
+        entries = [
+            '✨ Nach Ähnlichkeit umsortieren',
+            '🔀 Andere Sortierung wählen',
+            '🔍 Filter setzen',
+            '📂 Verzeichnisse scannen',
+            '▶ Film abspielen'
+        ]
+        choice = dialog.select(item['title'] if item else 'Wonderwall Menü', entries)
+        if choice == 0 and item:
+            self._sort_around_item(item)
+        elif choice == 1:
+            self._open_sort_menu(anchor_item=item)
+        elif choice == 2:
             self._open_filter_menu()
+        elif choice == 3:
+            self._prompt_and_scan()
+            self.items = self.db.get_filtered_items(**self.current_filter)
+            self.build_wall(animate=True)
+        elif choice == 4 and item:
+            self._play_item(item)
+
+    def onAction(self, action):
+        action_id = action.getId()
+        play_actions = {xbmcgui.ACTION_PLAYER_PLAY}
+        if hasattr(xbmcgui, 'ACTION_PLAYER_PLAYPAUSE'):
+            play_actions.add(xbmcgui.ACTION_PLAYER_PLAYPAUSE)
+
+        if action_id in (xbmcgui.ACTION_CONTEXT_MENU, xbmcgui.ACTION_MOUSE_RIGHT_CLICK):
+            self._open_context_menu()
+        elif action_id in play_actions:
+            self._play_item(self._get_focused_item())
         else:
             super().onAction(action)
+
+
+    def _arrange_around_anchor(self, anchor_item, all_items, anchor_idx):
+        sorted_all = sort_by_similarity(anchor_item, all_items)
+        others = [it for it in sorted_all if it['id'] != anchor_item['id']]
+
+        limit = min(MAX_ITEMS, len(sorted_all))
+        if limit == 0:
+            return []
+
+        safe_anchor = max(0, min(anchor_idx, limit - 1))
+        anchor_col = safe_anchor % COLS
+        anchor_row = safe_anchor // COLS
+
+        # Positionen (außer dem Anker) nach Manhattan-Distanz zum Anker sortieren:
+        # nächste Plätze -> höchste Ähnlichkeit, weiter entfernte Plätze -> geringere Ähnlichkeit
+        other_indices = [i for i in range(limit) if i != safe_anchor]
+        other_indices.sort(
+            key=lambda i: (
+                abs((i % COLS) - anchor_col) + abs((i // COLS) - anchor_row),
+                i // COLS,
+                i % COLS
+            )
+        )
+
+        result = [None] * limit
+        result[safe_anchor] = anchor_item
+
+        other_iter = iter(others)
+        for pos_idx in other_indices:
+            nxt = next(other_iter, None)
+            if nxt is not None:
+                result[pos_idx] = nxt
+
+        return [it for it in result if it is not None]
+
 
 
 if __name__ == '__main__':
