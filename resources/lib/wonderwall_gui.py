@@ -2,7 +2,7 @@ import xbmc
 import xbmcgui
 import xbmcaddon
 from resources.lib.database import MediaDatabase
-from resources.lib.scanner import MediaScanner
+from resources.lib.scanner import MediaScanner, rescan_sources
 
 ADDON = xbmcaddon.Addon()
 
@@ -154,7 +154,7 @@ class WonderWallWindow(xbmcgui.WindowXML):
             self._select_db_filter('artist_director', 103, "Künstler/Regie")
             return
         elif controlId == 105:
-            self._run_scan()
+            rescan_sources(self.db, prompt_if_empty=True)
             return
 
         # Klick auf ein Cover in der Wall

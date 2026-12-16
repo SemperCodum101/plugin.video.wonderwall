@@ -2,7 +2,9 @@ import xbmc
 import xbmcgui
 import xbmcaddon
 from resources.lib.database import MediaDatabase
+from resources.lib.scanner import add_source_dialog
 from resources.lib.scanner import scan_directories
+from resources.lib.scanner import rescan_sources
 from resources.lib.similarity import sort_by_similarity
 
 ADDON = xbmcaddon.Addon()
@@ -83,14 +85,26 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onInit(self):
         xbmc.log('onInit called', xbmc.LOGINFO)
-        # HACK
-        self._prompt_and_scan()
         self.items = self.db.get_filtered_items()
         xbmc.log('get_filtered_items called: {0}'.format(len(self.items)), xbmc.LOGINFO)
         if not self.items:
-            self._prompt_and_scan()
-            self.items = self.db.get_filtered_items()
+            rescan_sources(self.db, prompt_if_empty=True)
+            self.items = self.db.get_filtered_items(**self.current_filter)
         self.build_wall(animate=False)
+
+    def _run_rescan(self):
+        rescan_sources(self.db, prompt_if_empty=True)
+        self.items = self.db.get_filtered_items(**self.current_filter)
+        self.current_page = 0
+        self.build_wall(animate=True)
+
+    def _add_and_scan_source(self):
+        updated = add_source_dialog()
+        if updated:
+            rescan_sources(self.db, prompt_if_empty=False)
+            self.items = self.db.get_filtered_items(**self.current_filter)
+            self.current_page = 0
+            self.build_wall(animate=True)
 
     def _prompt_and_scan(self):
         dialog = xbmcgui.Dialog()
@@ -240,6 +254,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onFocus(self, controlId):
         item = self.id_to_item.get(controlId)
+        self.focused_item = item
         xbmc.log(f"onFocus id={controlId} mapped={controlId in self.id_to_item}", xbmc.LOGINFO)
         if item:
             self._update_header(item)
@@ -251,7 +266,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onClick(self, controlId):
         if controlId == 105:
-            self._prompt_and_scan()
+            rescan_sources(self.db, prompt_if_empty=True)
             self.items = self.db.get_filtered_items(**self.current_filter)
             self.current_page = 0
             self.build_wall(animate=True)
@@ -387,7 +402,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         elif choice == 2:
             self._open_filter_menu()
         elif choice == 3:
-            self._prompt_and_scan()
+            self._run_rescan()
             self.items = self.db.get_filtered_items(**self.current_filter)
             self.current_page = 0
             self.build_wall(animate=True)

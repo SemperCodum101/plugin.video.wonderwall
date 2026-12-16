@@ -1,7 +1,6 @@
 import os
 import re
 import xml.etree.ElementTree as ET
-import xbmc
 import xbmcgui
 import xbmcaddon
 import xbmcvfs
@@ -10,10 +9,10 @@ ADDON = xbmcaddon.Addon()
 MEDIA_EXTS = {'.mkv', '.mp4', '.avi', '.mov', '.m4v', '.ts'}
 IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.tbn'}
 
+
 def get_saved_sources():
     raw = ADDON.getSetting('sources') or ''
-    sources = [p.strip() for p in raw.split('|') if p.strip()]
-    return sources
+    return [p.strip() for p in raw.split('|') if p.strip()]
 
 
 def save_sources(sources):
@@ -53,35 +52,38 @@ def iter_media_files_recursive(root_path):
                 if ext in MEDIA_EXTS:
                     yield os.path.join(current_root, fname)
 
-def _rescan_sources(self, prompt_if_empty=True):
+def rescan_sources(db, prompt_if_empty=True):
     sources = get_saved_sources()
     if not sources:
         if not prompt_if_empty:
-            return
+            return False
         sources = add_source_dialog()
         if not sources:
-            return
+            return False
 
     p_dialog = xbmcgui.DialogProgress()
     p_dialog.create('Wonderwall Scanner', 'Scanne gespeicherte Quellen und Unterordner...')
     try:
+        total = len(sources)
         for idx, src in enumerate(sources, start=1):
             if p_dialog.iscanceled():
                 break
-            p_dialog.update(int(idx * 100 / len(sources)), f"Scanne: {src}")
-            files = list(iter_media_files_recursive(src))
-            scan_directories([src], self.db) if files else None
+            p_dialog.update(int(idx * 100 / total), f"Scanne: {src}")
+            _walk_xbmc_dir(src, db)
     finally:
         p_dialog.close()
+    return True
+
 
 def scan_directories(directories, db):
     for base_dir in directories:
         _walk_xbmc_dir(base_dir, db)
 
+
 def _walk_xbmc_dir(path, db):
     dirs, files = xbmcvfs.listdir(path)
 
-    for f in files:
+    for f in files or []:
         ext = os.path.splitext(f)[1].lower()
         if ext in MEDIA_EXTS:
             full_path = _join_path(path, f)
@@ -89,8 +91,9 @@ def _walk_xbmc_dir(path, db):
             meta = _parse_movie_metadata(path, f, full_path, ext, cover)
             db.insert_item(meta)
 
-    for d in dirs:
+    for d in dirs or []:
         _walk_xbmc_dir(_join_path(path, d), db)
+
 
 def _parse_movie_metadata(folder, filename, full_path, ext, folder_cover):
     title = os.path.splitext(filename)[0]
@@ -98,7 +101,7 @@ def _parse_movie_metadata(folder, filename, full_path, ext, folder_cover):
     genre = "Unbekannt"
     director = ""
     actors = ""
-    
+
     # Jahr aus Dateinamen extrahieren z.B. "Matrix (1999)"
     year_match = re.search(r'\((\d{4})\)', title)
     if year_match:
@@ -132,6 +135,7 @@ def _parse_movie_metadata(folder, filename, full_path, ext, folder_cover):
         'actors': actors,
         'cover_path': folder_cover
     }
+
 
 def _list_dir_entries(folder_path):
     """Gibt (subdirs, files) für lokale Pfade und Kodi-VFS-Pfade (z. B. smb://) zurück."""
@@ -173,7 +177,6 @@ def find_cover_for_media(media_path):
         filename = os.path.basename(media_path)
 
     stem = os.path.splitext(filename)[0].lower()
-    # Häufige Suffixe wie "-trailer" oder "(2013)" nicht unnötig blockieren
     _, files = _list_dir_entries(parent)
     img_files = [f for f in files if os.path.splitext(f)[1].lower() in IMAGE_EXTS]
 
