@@ -19,8 +19,21 @@ COVER_W = 205
 COVER_H = 195
 GAP_X = 22
 GAP_Y = 16
-BORDER_THICKNESS = 5
-BORDER_COLOR = 'FF00D4FF'
+BORDER_THICKNESS = 8
+BORDER_COLOR = 'FFFFFFFF'
+FOCUS_ZOOM_PERCENT = 108
+COVER_FOCUS_ANIMATIONS = [
+    (
+        'focus',
+        f'effect=zoom start=100 end={FOCUS_ZOOM_PERCENT} '
+        'center=auto time=150 tween=cubic easing=out'
+    ),
+    (
+        'unfocus',
+        f'effect=zoom start={FOCUS_ZOOM_PERCENT} end=100 '
+        'center=auto time=150 tween=cubic easing=out'
+    ),
+]
 
 xbmc.log('Initializing WonderWallWindow', xbmc.LOGINFO)
 
@@ -31,57 +44,49 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         super().__init__(*args, **kwargs)
         self.db = MediaDatabase()
         self.items = []
-        self.current_page = 0
+        self.current_row = 0
         self.controls_map = {}
         self.id_to_item = {}
         self.current_filter = {}
-        self.border_bars = {}
+        self.focus_backing = None
+        self.scrollbar_focused = False
+        self.focus_changed_since_action = False
+        self.scroll_focus_item_id = None
+        self.side_menu_open = False
+        self.side_menu_return_item = None
 
-    def _create_border_bars(self):
-        if self.border_bars:
+    def _create_focus_backing(self):
+        if self.focus_backing is not None:
             return
         white = 'special://xbmc/media/white.png'
-        self.border_bars = {
-            'top': xbmcgui.ControlImage(0, 0, 10, BORDER_THICKNESS, white, colorDiffuse=BORDER_COLOR),
-            'bottom': xbmcgui.ControlImage(0, 0, 10, BORDER_THICKNESS, white, colorDiffuse=BORDER_COLOR),
-            'left': xbmcgui.ControlImage(0, 0, BORDER_THICKNESS, 10, white, colorDiffuse=BORDER_COLOR),
-            'right': xbmcgui.ControlImage(0, 0, BORDER_THICKNESS, 10, white, colorDiffuse=BORDER_COLOR),
-        }
-        for bar in self.border_bars.values():
-            bar.setVisible(False)
-            self.addControl(bar)
-
-    def _destroy_border_bars(self):
-        for bar in self.border_bars.values():
-            self.removeControl(bar)
-        self.border_bars = {}
+        self.focus_backing = xbmcgui.ControlImage(
+            0, 0,
+            COVER_W + COVER_W * (FOCUS_ZOOM_PERCENT - 100) // 100
+            + 2 * BORDER_THICKNESS,
+            COVER_H + COVER_H * (FOCUS_ZOOM_PERCENT - 100) // 100
+            + 2 * BORDER_THICKNESS,
+            white,
+            colorDiffuse=BORDER_COLOR
+        )
+        self.focus_backing.setVisible(False)
+        self.addControl(self.focus_backing)
 
     def _hide_focus_frame(self):
-        for bar in self.border_bars.values():
-            bar.setVisible(False)
+        if self.focus_backing is not None:
+            self.focus_backing.setVisible(False)
 
     def _move_focus_frame(self, x, y, w=COVER_W, h=COVER_H):
-        if not self.border_bars:
+        if self.focus_backing is None:
             return
         t = BORDER_THICKNESS
-        self.border_bars['top'].setPosition(x - t, y - t)
-        self.border_bars['top'].setWidth(w + 2 * t)
-        self.border_bars['top'].setHeight(t)
-
-        self.border_bars['bottom'].setPosition(x - t, y + h)
-        self.border_bars['bottom'].setWidth(w + 2 * t)
-        self.border_bars['bottom'].setHeight(t)
-
-        self.border_bars['left'].setPosition(x - t, y)
-        self.border_bars['left'].setWidth(t)
-        self.border_bars['left'].setHeight(h)
-
-        self.border_bars['right'].setPosition(x + w, y)
-        self.border_bars['right'].setWidth(t)
-        self.border_bars['right'].setHeight(h)
-
-        for bar in self.border_bars.values():
-            bar.setVisible(True)
+        frame_width = w + w * (FOCUS_ZOOM_PERCENT - 100) // 100 + 2 * t
+        frame_height = h + h * (FOCUS_ZOOM_PERCENT - 100) // 100 + 2 * t
+        frame_x = x - (frame_width - w) // 2
+        frame_y = y - (frame_height - h) // 2
+        self.focus_backing.setPosition(frame_x, frame_y)
+        self.focus_backing.setWidth(frame_width)
+        self.focus_backing.setHeight(frame_height)
+        self.focus_backing.setVisible(True)
 
     def onInit(self):
         xbmc.log('onInit called', xbmc.LOGINFO)
@@ -90,21 +95,83 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         if not self.items:
             rescan_sources(self.db, prompt_if_empty=True)
             self.items = self.db.get_filtered_items(**self.current_filter)
+        self._update_filter_button_labels()
         self.build_wall(animate=False)
 
     def _run_rescan(self):
         rescan_sources(self.db, prompt_if_empty=True)
         self.items = self.db.get_filtered_items(**self.current_filter)
-        self.current_page = 0
+        self.current_row = 0
         self.build_wall(animate=True)
+        if self.side_menu_open:
+            self._close_side_menu()
 
     def _add_and_scan_source(self):
         updated = add_source_dialog()
         if updated:
             rescan_sources(self.db, prompt_if_empty=False)
             self.items = self.db.get_filtered_items(**self.current_filter)
-            self.current_page = 0
+            self.current_row = 0
             self.build_wall(animate=True)
+
+    def _apply_current_filter(self):
+        self.items = self.db.get_filtered_items(**self.current_filter)
+        self.current_row = 0
+        self._update_filter_button_labels()
+        self.build_wall(animate=True)
+        if self.side_menu_open:
+            self._close_side_menu()
+
+    def _update_filter_button_labels(self):
+        media_type = self.current_filter.get('media_type')
+        type_label = {'movie': 'Filme', 'music': 'Musik'}.get(media_type, 'Alle')
+        self.getControl(101).setLabel(f'Typ: {type_label}')
+        self.getControl(102).setLabel(f"Genre: {self.current_filter.get('genre') or 'Alle'}")
+        self.getControl(103).setLabel(
+            f"Künstler/Regie: {self.current_filter.get('artist') or 'Alle'}"
+        )
+
+    def _select_media_type_filter(self):
+        dialog = xbmcgui.Dialog()
+        choice = dialog.select('Typ filtern', ['Alle anzeigen', 'Nur Filme', 'Nur Musik'])
+        if choice < 0:
+            return
+        if choice == 0:
+            self.current_filter.pop('media_type', None)
+        else:
+            self.current_filter['media_type'] = 'movie' if choice == 1 else 'music'
+        self._apply_current_filter()
+
+    def _select_genre_filter(self):
+        dialog = xbmcgui.Dialog()
+        choice = dialog.select('Genre filtern', ['Alle anzeigen', 'Genre eingeben'])
+        if choice == 0:
+            self.current_filter.pop('genre', None)
+        elif choice == 1:
+            genre = dialog.input('Genre eingeben')
+            if not genre:
+                return
+            self.current_filter['genre'] = genre
+        else:
+            return
+        self._apply_current_filter()
+
+    def _select_artist_filter(self):
+        dialog = xbmcgui.Dialog()
+        choice = dialog.select(
+            'Künstler/Regie filtern',
+            ['Alle anzeigen', 'Künstler oder Regisseur eingeben']
+        )
+        if choice == 0:
+            self.current_filter.pop('artist', None)
+        elif choice == 1:
+            artist = dialog.input('Künstler oder Regisseur eingeben')
+            if not artist:
+                return
+            self.current_filter['artist'] = artist
+        else:
+            return
+        self._apply_current_filter()
 
     def _prompt_and_scan(self):
         dialog = xbmcgui.Dialog()
@@ -122,11 +189,16 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         y = START_Y + row * (COVER_H + GAP_Y)
         return x, y
 
-    def build_wall(self, animate=True):
+    def build_wall(self, animate=True, focus_item_id=None):
         xbmc.log('build_wall called', xbmc.LOGINFO)
-        visible_items, page_count = self._get_visible_items()
+        visible_items, scroll_position_count = self._get_visible_items()
         visible_ids = {item['id'] for item in visible_items}
         self.id_to_item = {}
+        scrollbar = self.getControl(400)
+        scrollbar.setVisible(scroll_position_count > 1)
+        if scroll_position_count > 1:
+            scrollbar.setInt(self.current_row + 1, 1, 1, scroll_position_count)
+        self._create_focus_backing()
 
         for item_id in list(self.controls_map.keys()):
             if item_id not in visible_ids:
@@ -147,12 +219,13 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                     dx = old_x - target_x
                     dy = old_y - target_y
                     ctrl.setPosition(target_x, target_y)
-                    ctrl.setAnimations([
+                    animations = COVER_FOCUS_ANIMATIONS + [
                         ('conditional',
                          f'effect=slide start={dx},{dy} end=0,0 time=650 tween=cubic easing=out condition=true')
-                    ])
+                    ]
                 else:
                     ctrl.setPosition(target_x, target_y)
+                    animations = list(COVER_FOCUS_ANIMATIONS)
 
                 entry['x'] = target_x
                 entry['y'] = target_y
@@ -165,10 +238,11 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                     noFocusTexture=cover
                 )
                 self.addControl(ctrl)
+                animations = list(COVER_FOCUS_ANIMATIONS)
                 if animate:
-                    ctrl.setAnimations([
+                    animations.append(
                         ('conditional', 'effect=fade start=0 end=100 time=500 condition=true')
-                    ])
+                    )
                 self.controls_map[item_id] = {
                     'control': ctrl,
                     'x': target_x,
@@ -176,47 +250,71 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                     'item': item
                 }
 
+            ctrl.setAnimations(animations)
             self.id_to_item[self.controls_map[item_id]['control'].getId()] = item
 
-        self._destroy_border_bars()
-        self._create_border_bars()
-        self._wire_navigation(visible_items)
+        self._wire_navigation(visible_items, scroll_position_count)
+        first_item = self.current_row * COLS
+        last_item = first_item + len(visible_items)
+        range_label = (
+            f"Cover {first_item + 1}-{last_item}/{len(self.items)}"
+            if visible_items else 'Keine Cover'
+        )
         self.getControl(200).setLabel(
-            f"Seite {self.current_page + 1}/{page_count} | PgUp/PgDn: weitere Cover | "
+            f"{range_label} | Mausrad/PgUp/PgDn/Pfeil am Rand: eine Zeile | "
+            "Scrollbar: Position | "
             "Cursor: Wall | OK: Ähnliche sortieren | Play: Abspielen | C: Menü"
         )
 
         xbmc.log(
-            f"[WonderWall] items={len(self.items)}, visible={len(visible_items)}",
+            f"[WonderWall] items={len(self.items)}, visible={len(visible_items)}, "
+            f"row={self.current_row + 1}, first={first_item + 1}",
             xbmc.LOGINFO
         )
 
         if visible_items:
-            first_entry = self.controls_map[visible_items[0]['id']]
-            first_ctrl = first_entry['control']
-            self.setFocus(first_ctrl)
-            self._update_header(visible_items[0])
-            self._move_focus_frame(first_entry['x'], first_entry['y'])
+            focused_item = next(
+                (item for item in visible_items if item['id'] == focus_item_id),
+                visible_items[0]
+            )
+            focused_entry = self.controls_map[focused_item['id']]
+            keep_current_focus = (
+                focus_item_id is not None
+                and self.focused_item is not None
+                and focus_item_id == self.focused_item.get('id')
+            )
+            if self.scrollbar_focused and scroll_position_count > 1:
+                self.setFocus(scrollbar)
+            elif not keep_current_focus:
+                self.setFocus(focused_entry['control'])
+            self.focused_item = focused_item
+            self._update_header(focused_item)
+            self._move_focus_frame(focused_entry['x'], focused_entry['y'])
         else:
             self._hide_focus_frame()
 
     def _get_visible_items(self):
-        page_count = max(1, (len(self.items) + MAX_ITEMS - 1) // MAX_ITEMS)
-        self.current_page = min(max(self.current_page, 0), page_count - 1)
-        first_item = self.current_page * MAX_ITEMS
-        return self.items[first_item:first_item + MAX_ITEMS], page_count
+        max_start = max(0, len(self.items) - MAX_ITEMS)
+        max_row = (max_start + COLS - 1) // COLS
+        scroll_position_count = max_row + 1
+        self.current_row = min(max(self.current_row, 0), max_row)
+        first_item = self.current_row * COLS
+        return self.items[first_item:first_item + MAX_ITEMS], scroll_position_count
 
-    def _change_page(self, offset):
-        page_count = max(1, (len(self.items) + MAX_ITEMS - 1) // MAX_ITEMS)
-        new_page = min(max(self.current_page + offset, 0), page_count - 1)
-        if new_page != self.current_page:
-            self.current_page = new_page
-            self.build_wall(animate=False)
+    def _change_row(self, offset, focus_item_id=None):
+        _, scroll_position_count = self._get_visible_items()
+        new_row = min(max(self.current_row + offset, 0), scroll_position_count - 1)
+        if new_row != self.current_row:
+            self.current_row = new_row
+            self.build_wall(animate=False, focus_item_id=focus_item_id)
 
-    def _wire_navigation(self, visible_items):
+    def _wire_navigation(self, visible_items, scroll_position_count):
         count = len(visible_items)
         if count == 0:
             return
+
+        can_scroll_up = self.current_row > 0
+        can_scroll_down = self.current_row < scroll_position_count - 1
 
         for idx, item in enumerate(visible_items):
             ctrl = self.controls_map[item['id']]['control']
@@ -227,6 +325,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             up_idx = idx - COLS
             if up_idx >= 0:
                 up_ctrl = self.controls_map[visible_items[up_idx]['id']]['control']
+            elif can_scroll_up:
+                up_ctrl = ctrl
             else:
                 last_row_idx = ((count - 1) // COLS) * COLS + (idx % COLS)
                 if last_row_idx >= count:
@@ -236,6 +336,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             down_idx = idx + COLS
             if down_idx < count:
                 down_ctrl = self.controls_map[visible_items[down_idx]['id']]['control']
+            elif can_scroll_down:
+                down_ctrl = ctrl
             else:
                 top_idx = idx % COLS
                 down_ctrl = self.controls_map[visible_items[top_idx]['id']]['control']
@@ -254,57 +356,108 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def onFocus(self, controlId):
         item = self.id_to_item.get(controlId)
-        self.focused_item = item
+        is_scroll_focus = (
+            item is not None
+            and item['id'] == self.scroll_focus_item_id
+        )
+        self.scroll_focus_item_id = None
+        self.focus_changed_since_action = not is_scroll_focus
+        self.scrollbar_focused = controlId == 400
         xbmc.log(f"onFocus id={controlId} mapped={controlId in self.id_to_item}", xbmc.LOGINFO)
         if item:
+            self.focused_item = item
             self._update_header(item)
             entry = self.controls_map.get(item['id'])
             if entry:
                 self._move_focus_frame(entry['x'], entry['y'])
+        elif controlId == 400:
+            return
         else:
+            self.focused_item = None
             self._hide_focus_frame()
 
-    def onClick(self, controlId):
-        if controlId == 105:
-            rescan_sources(self.db, prompt_if_empty=True)
-            self.items = self.db.get_filtered_items(**self.current_filter)
-            self.current_page = 0
-            self.build_wall(animate=True)
+    def _sync_scrollbar(self):
+        _, scroll_position_count = self._get_visible_items()
+        target_row = min(max(self.getControl(400).getInt() - 1, 0), scroll_position_count - 1)
+        if target_row != self.current_row:
+            self.current_row = target_row
+            self.build_wall(animate=False)
+            return True
+        return False
+
+    def _scroll_from_grid_edge(self, direction):
+        focused_item = self._get_focused_item()
+        if not focused_item:
             return
 
-        if controlId in (101, 102, 103, 104):
-            self._open_filter_menu()
+        visible_items, scroll_position_count = self._get_visible_items()
+        focused_index = next(
+            (idx for idx, item in enumerate(visible_items)
+             if item['id'] == focused_item['id']),
+            None
+        )
+        if focused_index is None:
+            return
+
+        if direction < 0:
+            at_edge = focused_index < COLS and self.current_row > 0
+        else:
+            at_edge = (
+                focused_index + COLS >= len(visible_items)
+                and self.current_row < scroll_position_count - 1
+            )
+        if at_edge:
+            item_index = self.current_row * COLS + focused_index
+            next_index = min(
+                max(item_index + direction * COLS, 0),
+                len(self.items) - 1
+            )
+            next_item_id = self.items[next_index]['id']
+            self.scroll_focus_item_id = next_item_id
+            self._change_row(
+                direction,
+                focus_item_id=next_item_id
+            )
+            self.focus_changed_since_action = False
+
+    def onClick(self, controlId):
+        if controlId == 400:
+            self._change_row(self.getControl(400).getInt() - 1 - self.current_row)
+            return
+
+        if controlId == 105:
+            self._run_rescan()
+            return
+
+        if controlId == 101:
+            self._select_media_type_filter()
+            return
+
+        if controlId == 102:
+            self._select_genre_filter()
+            return
+
+        if controlId == 103:
+            self._select_artist_filter()
+            return
+
+        if controlId == 106:
+            self._open_sort_menu(anchor_item=self.side_menu_return_item)
+            if self.side_menu_open:
+                self._close_side_menu()
+            return
+
+        if controlId == 310:
+            self._close_side_menu()
             return
 
         selected_item = self.id_to_item.get(controlId)
         if not selected_item:
             return
 
-        dialog = xbmcgui.Dialog()
-        choice = dialog.select(
-            selected_item['title'],
-            [
-                '▶ Jetzt abspielen',
-                '✨ Ähnliche Medien finden (Kaleidoskop-Sortierung)',
-                '🔍 Nach Kriterien filtern (Genre, Künstler)',
-                '📂 Neues Verzeichnis scannen'
-            ]
-        )
-
-        if choice == 0:
-            self.close()
-            xbmc.Player().play(selected_item['filepath'])
-        elif choice == 1:
-            self.items = sort_by_similarity(selected_item, self.items)
-            self.current_page = 0
-            self.build_wall(animate=True)
-        elif choice == 2:
-            self._open_filter_menu()
-        elif choice == 3:
-            self._prompt_and_scan()
-            self.items = self.db.get_filtered_items(**self.current_filter)
-            self.current_page = 0
-            self.build_wall(animate=True)
+        self.items = sort_by_similarity(selected_item, self.items)
+        self.current_row = 0
+        self.build_wall(animate=True, focus_item_id=selected_item['id'])
 
     def _open_filter_menu(self):
         dialog = xbmcgui.Dialog()
@@ -329,7 +482,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                 self.current_filter['artist'] = val
 
         self.items = self.db.get_filtered_items(**self.current_filter)
-        self.current_page = 0
+        self.current_row = 0
         self.build_wall(animate=True)
 
 
@@ -346,17 +499,17 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
     def _sort_around_item(self, target_item):
         if not target_item:
             return
-        page_start = self.current_page * MAX_ITEMS
-        page_items = self.items[page_start:page_start + MAX_ITEMS]
+        window_start = self.current_row * COLS
+        visible_items = self.items[window_start:window_start + MAX_ITEMS]
         clicked_idx = next(
-            (i for i, it in enumerate(page_items) if it['id'] == target_item['id']),
+            (i for i, it in enumerate(visible_items) if it['id'] == target_item['id']),
             0
         )
-        arranged_page = self._arrange_around_anchor(target_item, page_items, clicked_idx)
+        arranged_items = self._arrange_around_anchor(target_item, visible_items, clicked_idx)
         self.items = (
-            self.items[:page_start]
-            + arranged_page
-            + self.items[page_start + len(page_items):]
+            self.items[:window_start]
+            + arranged_items
+            + self.items[window_start + len(visible_items):]
         )
         self.build_wall(animate=True)
 
@@ -373,52 +526,75 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             self._sort_around_item(anchor_item)
         elif choice == 1:
             self.items = sorted(self.items, key=lambda x: (x.get('title') or '').lower())
-            self.current_page = 0
+            self.current_row = 0
             self.build_wall(animate=True)
         elif choice == 2:
             self.items = sorted(self.items, key=lambda x: x.get('year') or 0, reverse=True)
-            self.current_page = 0
+            self.current_row = 0
             self.build_wall(animate=True)
         elif choice == 3:
             self.items = self.db.get_filtered_items(**self.current_filter)
-            self.current_page = 0
+            self.current_row = 0
             self.build_wall(animate=True)
 
     def _open_context_menu(self):
-        item = self._get_focused_item()
-        dialog = xbmcgui.Dialog()
-        entries = [
-            '✨ Nach Ähnlichkeit umsortieren',
-            '🔀 Andere Sortierung wählen',
-            '🔍 Filter setzen',
-            '📂 Verzeichnisse scannen',
-            '▶ Film abspielen'
-        ]
-        choice = dialog.select(item['title'] if item else 'Wonderwall Menü', entries)
-        if choice == 0 and item:
-            self._sort_around_item(item)
-        elif choice == 1:
-            self._open_sort_menu(anchor_item=item)
-        elif choice == 2:
-            self._open_filter_menu()
-        elif choice == 3:
-            self._run_rescan()
-            self.items = self.db.get_filtered_items(**self.current_filter)
-            self.current_page = 0
-            self.build_wall(animate=True)
-        elif choice == 4 and item:
-            self._play_item(item)
+        if self.side_menu_open:
+            self._close_side_menu()
+            return
+        self.side_menu_return_item = self._get_focused_item()
+        self.getControl(300).setVisible(True)
+        self.side_menu_open = True
+        self.setFocus(self.getControl(101))
+
+    def _close_side_menu(self):
+        self.getControl(300).setVisible(False)
+        self.side_menu_open = False
+        return_item = self.side_menu_return_item
+        self.side_menu_return_item = None
+        entry = self.controls_map.get(return_item['id']) if return_item else None
+        if entry:
+            self.setFocus(entry['control'])
+            return
+        visible_items, _ = self._get_visible_items()
+        if visible_items:
+            self.setFocus(self.controls_map[visible_items[0]['id']]['control'])
 
     def onAction(self, action):
         action_id = action.getId()
+        focus_changed = self.focus_changed_since_action
+        if self.scroll_focus_item_id is not None:
+            focused_item = self._get_focused_item()
+            if focused_item and focused_item['id'] == self.scroll_focus_item_id:
+                focus_changed = False
+            else:
+                self.scroll_focus_item_id = None
+        self.focus_changed_since_action = False
+        scrollbar_row_changed = False
+        if self.scrollbar_focused:
+            scrollbar_row_changed = self._sync_scrollbar()
+
         play_actions = {xbmcgui.ACTION_PLAYER_PLAY}
         if hasattr(xbmcgui, 'ACTION_PLAYER_PLAYPAUSE'):
             play_actions.add(xbmcgui.ACTION_PLAYER_PLAYPAUSE)
 
         if action_id == xbmcgui.ACTION_PAGE_UP:
-            self._change_page(-1)
+            if not scrollbar_row_changed:
+                self._change_row(-1)
         elif action_id == xbmcgui.ACTION_PAGE_DOWN:
-            self._change_page(1)
+            if not scrollbar_row_changed:
+                self._change_row(1)
+        elif action_id == xbmcgui.ACTION_MOUSE_WHEEL_UP:
+            if not scrollbar_row_changed:
+                self._change_row(-1)
+        elif action_id == xbmcgui.ACTION_MOUSE_WHEEL_DOWN:
+            if not scrollbar_row_changed:
+                self._change_row(1)
+        elif action_id == xbmcgui.ACTION_MOVE_UP:
+            if not focus_changed and not scrollbar_row_changed and not self.scrollbar_focused:
+                self._scroll_from_grid_edge(-1)
+        elif action_id == xbmcgui.ACTION_MOVE_DOWN:
+            if not focus_changed and not scrollbar_row_changed and not self.scrollbar_focused:
+                self._scroll_from_grid_edge(1)
         elif action_id in (xbmcgui.ACTION_CONTEXT_MENU, xbmcgui.ACTION_MOUSE_RIGHT_CLICK):
             self._open_context_menu()
         elif action_id in play_actions:

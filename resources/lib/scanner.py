@@ -6,8 +6,26 @@ import xbmcaddon
 import xbmcvfs
 
 ADDON = xbmcaddon.Addon()
-MEDIA_EXTS = {'.mkv', '.mp4', '.avi', '.mov', '.m4v', '.ts'}
+MEDIA_EXTS = {'.iso', '.mkv', '.mp4', '.avi', '.mov', '.m4v', '.ts'}
 IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.tbn'}
+
+def _is_under_any_source(filepath, sources):
+    if not filepath:
+        return False
+    norm_fp = filepath.replace('\\', '/').rstrip('/').lower()
+    for src in sources:
+        norm_src = src.replace('\\', '/').rstrip('/').lower()
+        if norm_fp == norm_src or norm_fp.startswith(norm_src + '/'):
+            return True
+    return False
+
+
+def _file_exists(filepath):
+    if not filepath:
+        return False
+    if filepath.startswith(('smb://', 'nfs://', 'upnp://', 'special://')):
+        return bool(xbmcvfs.exists(filepath))
+    return os.path.isfile(filepath)
 
 
 def get_saved_sources():
@@ -34,24 +52,6 @@ def add_source_dialog():
     return get_saved_sources()
 
 
-def iter_media_files_recursive(root_path):
-    """Sucht rekursiv über alle Unterordner nach Mediendateien."""
-    if root_path.startswith(('smb://', 'nfs://', 'upnp://', 'special://')):
-        dirs, files = xbmcvfs.listdir(root_path)
-        for fname in files:
-            ext = os.path.splitext(fname)[1].lower()
-            if ext in MEDIA_EXTS:
-                yield root_path.rstrip('/') + '/' + fname
-        for dname in dirs:
-            sub = root_path.rstrip('/') + '/' + dname
-            yield from iter_media_files_recursive(sub)
-    else:
-        for current_root, _, files in os.walk(root_path):
-            for fname in files:
-                ext = os.path.splitext(fname)[1].lower()
-                if ext in MEDIA_EXTS:
-                    yield os.path.join(current_root, fname)
-
 def rescan_sources(db, prompt_if_empty=True):
     sources = get_saved_sources()
     if not sources:
@@ -61,15 +61,30 @@ def rescan_sources(db, prompt_if_empty=True):
         if not sources:
             return False
 
+    seen_filepaths = set()
     p_dialog = xbmcgui.DialogProgress()
     p_dialog.create('Wonderwall Scanner', 'Scanne gespeicherte Quellen und Unterordner...')
     try:
         total = len(sources)
         for idx, src in enumerate(sources, start=1):
             if p_dialog.iscanceled():
-                break
+                return False
             p_dialog.update(int(idx * 100 / total), f"Scanne: {src}")
-            _walk_xbmc_dir(src, db)
+            _walk_xbmc_dir_collect(src, db, seen_filepaths)
+
+        # Ungültige / veraltete Einträge bereinigen
+        if hasattr(db, 'get_all_items') and hasattr(db, 'delete_item'):
+            for existing in db.get_all_items():
+                fp = existing.get('filepath', '')
+                ext = os.path.splitext(fp)[1].lower()
+                invalid = (
+                    fp not in seen_filepaths
+                    or ext not in MEDIA_EXTS
+                    or not _is_under_any_source(fp, sources)
+                    or not _file_exists(fp)
+                )
+                if invalid:
+                    db.delete_item(existing['id'])
     finally:
         p_dialog.close()
     return True
@@ -93,6 +108,22 @@ def _walk_xbmc_dir(path, db):
 
     for d in dirs or []:
         _walk_xbmc_dir(_join_path(path, d), db)
+
+
+def _walk_xbmc_dir_collect(path, db, seen_filepaths):
+    dirs, files = xbmcvfs.listdir(path)
+
+    for f in files or []:
+        ext = os.path.splitext(f)[1].lower()
+        if ext in MEDIA_EXTS:
+            full_path = _join_path(path, f)
+            seen_filepaths.add(full_path)
+            cover = find_cover_for_media(full_path)
+            meta = _parse_movie_metadata(path, f, full_path, ext, cover)
+            db.insert_item(meta)
+
+    for d in dirs or []:
+        _walk_xbmc_dir_collect(_join_path(path, d), db, seen_filepaths)
 
 
 def _parse_movie_metadata(folder, filename, full_path, ext, folder_cover):
