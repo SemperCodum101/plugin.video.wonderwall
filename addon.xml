@@ -10,7 +10,6 @@
         <platform>all</platform>
         <assets>
         <icon>icon.jpg</icon>
-        <fanart>fanart.jpg</fanart>
         </assets>
     </extension>
     <extension point="xbmc.python.pluginsource" library="main.py">

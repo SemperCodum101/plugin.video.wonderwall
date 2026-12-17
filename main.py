@@ -189,7 +189,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         y = START_Y + row * (COVER_H + GAP_Y)
         return x, y
 
-    def build_wall(self, animate=True, focus_item_id=None):
+    def build_wall(self, animate=True, focus_item_id=None, scroll_direction=None):
         xbmc.log('build_wall called', xbmc.LOGINFO)
         visible_items, scroll_position_count = self._get_visible_items()
         visible_ids = {item['id'] for item in visible_items}
@@ -207,6 +207,14 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
         for idx, item in enumerate(visible_items):
             target_x, target_y = self._get_grid_coords(idx)
+            row = idx // COLS
+            if scroll_direction is None:
+                delay = 0
+            elif scroll_direction < 0:
+                delay = (ROWS - 1 - row) * 80
+            else:
+                delay = row * 80
+            delay_effect = f' delay={delay}' if delay else ''
             item_id = item['id']
             cover = item['cover_path'] if item.get('cover_path') else 'DefaultVideo.png'
 
@@ -221,7 +229,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                     ctrl.setPosition(target_x, target_y)
                     animations = COVER_FOCUS_ANIMATIONS + [
                         ('conditional',
-                         f'effect=slide start={dx},{dy} end=0,0 time=650 tween=cubic easing=out condition=true')
+                         f'effect=slide start={dx},{dy} end=0,0 time=650{delay_effect} '
+                         'tween=cubic easing=out condition=true')
                     ]
                 else:
                     ctrl.setPosition(target_x, target_y)
@@ -241,7 +250,10 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
                 animations = list(COVER_FOCUS_ANIMATIONS)
                 if animate:
                     animations.append(
-                        ('conditional', 'effect=fade start=0 end=100 time=500 condition=true')
+                        (
+                            'conditional',
+                            f'effect=fade start=0 end=100 time=500{delay_effect} condition=true'
+                        )
                     )
                 self.controls_map[item_id] = {
                     'control': ctrl,
@@ -261,9 +273,8 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             if visible_items else 'Keine Cover'
         )
         self.getControl(200).setLabel(
-            f"{range_label} | Mausrad/PgUp/PgDn/Pfeil am Rand: eine Zeile | "
-            "Scrollbar: Position | "
-            "Cursor: Wall | OK: Ähnliche sortieren | Play: Abspielen | C: Menü"
+            f"{range_label} | Links am Rand: Menü | Mausrad/PgUp/PgDn: eine Zeile | "
+            "Scrollbar: Position | Cursor: Wall | OK: Ähnliche sortieren | Play: Abspielen"
         )
 
         xbmc.log(
@@ -301,31 +312,37 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         first_item = self.current_row * COLS
         return self.items[first_item:first_item + MAX_ITEMS], scroll_position_count
 
-    def _change_row(self, offset, focus_item_id=None):
+    def _change_row(self, offset, focus_item_id=None, wrap=False):
         _, scroll_position_count = self._get_visible_items()
-        new_row = min(max(self.current_row + offset, 0), scroll_position_count - 1)
+        if wrap and scroll_position_count > 1:
+            new_row = (self.current_row + offset) % scroll_position_count
+        else:
+            new_row = min(max(self.current_row + offset, 0), scroll_position_count - 1)
         if new_row != self.current_row:
             self.current_row = new_row
-            self.build_wall(animate=False, focus_item_id=focus_item_id)
+            self.build_wall(
+                animate=wrap,
+                focus_item_id=focus_item_id,
+                scroll_direction=offset if wrap else None
+            )
 
     def _wire_navigation(self, visible_items, scroll_position_count):
         count = len(visible_items)
         if count == 0:
             return
 
-        can_scroll_up = self.current_row > 0
-        can_scroll_down = self.current_row < scroll_position_count - 1
-
         for idx, item in enumerate(visible_items):
             ctrl = self.controls_map[item['id']]['control']
 
-            left_idx = (idx - 1) % count
-            right_idx = (idx + 1) % count
+            row_start = (idx // COLS) * COLS
+            row_end = min(row_start + COLS, count)
+            left_idx = idx - 1 if idx > row_start else idx
+            right_idx = idx + 1 if idx + 1 < row_end else idx
 
             up_idx = idx - COLS
             if up_idx >= 0:
                 up_ctrl = self.controls_map[visible_items[up_idx]['id']]['control']
-            elif can_scroll_up:
+            elif scroll_position_count > 1:
                 up_ctrl = ctrl
             else:
                 last_row_idx = ((count - 1) // COLS) * COLS + (idx % COLS)
@@ -336,7 +353,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             down_idx = idx + COLS
             if down_idx < count:
                 down_ctrl = self.controls_map[visible_items[down_idx]['id']]['control']
-            elif can_scroll_down:
+            elif scroll_position_count > 1:
                 down_ctrl = ctrl
             else:
                 top_idx = idx % COLS
@@ -370,7 +387,7 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
             entry = self.controls_map.get(item['id'])
             if entry:
                 self._move_focus_frame(entry['x'], entry['y'])
-        elif controlId == 400:
+        elif controlId in (400, 107):
             return
         else:
             self.focused_item = None
@@ -399,28 +416,36 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
         if focused_index is None:
             return
 
-        if direction < 0:
-            at_edge = focused_index < COLS and self.current_row > 0
+        at_edge = (
+            focused_index < COLS
+            if direction < 0
+            else focused_index + COLS >= len(visible_items)
+        )
+        if not at_edge or scroll_position_count <= 1:
+            return
+
+        item_index = self.current_row * COLS + focused_index
+        if direction < 0 and self.current_row == 0:
+            next_index = (scroll_position_count - 1) * COLS + focused_index % COLS
+        elif direction > 0 and self.current_row == scroll_position_count - 1:
+            next_index = focused_index % COLS
         else:
-            at_edge = (
-                focused_index + COLS >= len(visible_items)
-                and self.current_row < scroll_position_count - 1
-            )
-        if at_edge:
-            item_index = self.current_row * COLS + focused_index
-            next_index = min(
-                max(item_index + direction * COLS, 0),
-                len(self.items) - 1
-            )
-            next_item_id = self.items[next_index]['id']
-            self.scroll_focus_item_id = next_item_id
-            self._change_row(
-                direction,
-                focus_item_id=next_item_id
-            )
-            self.focus_changed_since_action = False
+            next_index = item_index + direction * COLS
+        next_index = min(max(next_index, 0), len(self.items) - 1)
+        next_item_id = self.items[next_index]['id']
+        self.scroll_focus_item_id = next_item_id
+        self._change_row(
+            direction,
+            focus_item_id=next_item_id,
+            wrap=True
+        )
+        self.focus_changed_since_action = False
 
     def onClick(self, controlId):
+        if controlId == 107:
+            self._open_context_menu()
+            return
+
         if controlId == 400:
             self._change_row(self.getControl(400).getInt() - 1 - self.current_row)
             return
@@ -493,7 +518,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def _play_item(self, item):
         if item and item.get('filepath'):
-            self.close()
             xbmc.Player().play(item['filepath'])
 
     def _sort_around_item(self, target_item):
@@ -539,7 +563,6 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
     def _open_context_menu(self):
         if self.side_menu_open:
-            self._close_side_menu()
             return
         self.side_menu_return_item = self._get_focused_item()
         self.getControl(300).setVisible(True)
@@ -579,16 +602,29 @@ class WonderWallWindow(xbmcgui.WindowXMLDialog):
 
         if action_id == xbmcgui.ACTION_PAGE_UP:
             if not scrollbar_row_changed:
-                self._change_row(-1)
+                self._change_row(-1, wrap=True)
         elif action_id == xbmcgui.ACTION_PAGE_DOWN:
             if not scrollbar_row_changed:
-                self._change_row(1)
+                self._change_row(1, wrap=True)
         elif action_id == xbmcgui.ACTION_MOUSE_WHEEL_UP:
             if not scrollbar_row_changed:
-                self._change_row(-1)
+                self._change_row(-1, wrap=True)
         elif action_id == xbmcgui.ACTION_MOUSE_WHEEL_DOWN:
             if not scrollbar_row_changed:
-                self._change_row(1)
+                self._change_row(1, wrap=True)
+        elif action_id == xbmcgui.ACTION_MOVE_LEFT:
+            if not focus_changed and not scrollbar_row_changed and not self.scrollbar_focused:
+                focused_item = self._get_focused_item()
+                visible_items, _ = self._get_visible_items()
+                focused_index = next(
+                    (idx for idx, item in enumerate(visible_items)
+                     if focused_item and item['id'] == focused_item['id']),
+                    None
+                )
+                if focused_index is not None and focused_index % COLS == 0:
+                    self._open_context_menu()
+                    return
+            super().onAction(action)
         elif action_id == xbmcgui.ACTION_MOVE_UP:
             if not focus_changed and not scrollbar_row_changed and not self.scrollbar_focused:
                 self._scroll_from_grid_edge(-1)

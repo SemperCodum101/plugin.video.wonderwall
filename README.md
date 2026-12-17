@@ -2,33 +2,35 @@
 
 **A Kodi plugin that implements a cover wall with similarity and category sorting functions.
 
-[![GitHub stars](https://img.shields.io/github/stars/oobabooga/textgen?style=for-the-badge&logo=github&logoColor=white&labelColor=black)](https://github.com/oobabooga/textgen)
-
-[![Chat mode](https://raw.githubusercontent.com/oobabooga/screenshots/refs/heads/main/CHAT-4.8.png)](https://raw.githubusercontent.com/oobabooga/screenshots/refs/heads/main/CHAT-4.8.png)
+[![GitHub stars](https://img.shields.io/github/stars/sempercodum101/plugin.video.wonderwall?style=for-the-badge&logo=github&logoColor=white&labelColor=black)](https://github.com/sempercodum101/plugin.video.wonderwall)
 
 ## Get started in 1 minute
 
-Download, unzip, double-click `textgen`. A window opens.
+Download, unzip, double-click `plugin.video.wonderwall`. A window opens.
 
-**https://github.com/oobabooga/textgen/releases**
+**https://github.com/sempercodum101/plugin.video.wonderwall/releases**
 
-Portable builds for Linux, Windows, and macOS with CUDA, Vulkan, ROCm, and CPU-only options. All dependencies included. Compatible with GGUF (llama.cpp) models.
-
-For additional backends (ExLlamaV3, Transformers), training, image generation, and extensions, see [Installation](#installation).
+[Installation](#installation).
 
 ## Features
 
 ```
-textgen
-└── user_data
-    └── models
-        └── Qwen_Qwen3-8B
-            ├── config.json
-            ├── generation_config.json
-            ├── model-00001-of-00004.safetensors
-            ├── ...
-            ├── tokenizer_config.json
-            └── tokenizer.json
+plugin.video.wonderwall
+└── resources
+    └── lib
+        ├── database.py
+        ├── default.py
+        ├── scanner.py
+        ├── similarity.py
+        └── wonderwall_gui.py    
+    └── skins
+        └── Default
+            └── 1080i
+                └── wonderwall.xml
+addon.xml
+icon.jpg
+main.py
+
 ```
 
 
